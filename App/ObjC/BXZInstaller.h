@@ -6,6 +6,7 @@
 @property (nonatomic, copy) NSString *message;
 @property (nonatomic, copy) NSString *installedAppPath;
 @property (nonatomic, copy) NSString *logText;
+- (BOOL)succeeded;
 @end
 
 @interface BXZInstaller : NSObject

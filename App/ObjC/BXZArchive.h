@@ -58,7 +58,7 @@ mode_t archive_entry_filetype(struct archive_entry *);
 /** 从 IPA 中读取指定 .app/Info.plist，不落地解压。找不到返回 nil。 */
 + (NSDictionary *)infoPlistFromIPA:(NSString *)ipaPath error:(NSError **)error;
 
-/** 将 IPA 解压到目标目录（只解 Payload/*.app，带路径穿越防护）。 */
+/** 将 IPA 解压到目标目录（只解 Payload 下的 .app，带路径穿越防护）。 */
 + (BOOL)extractIPA:(NSString *)ipaPath toDirectory:(NSString *)dest error:(NSError **)error;
 
 @end

@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 @implementation BXZInstallResult
+- (BOOL)succeeded { return self.success; }
 @end
 
 @implementation BXZInstaller
@@ -26,7 +27,7 @@
     return r;
 }
 
-/** 在解压目录中定位 Payload/*.app（容忍任意层级）。 */
+/** 在解压目录中定位 Payload 下的 .app（容忍任意层级）。 */
 + (NSString *)findAppBundleInDirectory:(NSString *)root {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSMutableArray *pending = [NSMutableArray arrayWithObject:root];
@@ -41,7 +42,7 @@
                 NSString *info = [full stringByAppendingPathComponent:@"Info.plist"];
                 if ([fm fileExistsAtPath:info]) return full;
             }
-            if ([stack count] < 64) [pending addObject:full];
+            if ([pending count] < 64) [pending addObject:full];
         }
     }
     return nil;

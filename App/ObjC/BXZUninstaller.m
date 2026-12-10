@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 @implementation BXZUninstallResult
+- (BOOL)succeeded { return self.success; }
 @end
 
 @implementation BXZUninstalledApp

@@ -4,6 +4,7 @@
 @interface BXZUninstallResult : NSObject
 @property (nonatomic, assign) BOOL success;
 @property (nonatomic, copy) NSString *message;
+- (BOOL)succeeded;
 @end
 
 @interface BXZUninstalledApp : NSObject
