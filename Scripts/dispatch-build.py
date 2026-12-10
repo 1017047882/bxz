@@ -153,10 +153,34 @@ def download_artifacts(gh, run_id, outdir):
     os.makedirs(outdir, exist_ok=True)
     for a in arts:
         print(f"  [*] 下载 artifact：{a['name']} ({a.get('size',0)} bytes)")
-        req = urllib.request.Request(a["archive_download_url"])
-        req.add_header("Authorization", "Bearer " + gh.token)
-        req.add_header("User-Agent", "bxz-dispatch")
-        with gh.opener.open(req, timeout=120) as resp:
+        # GitHub 会把 archive_download_url 302 到 Azure blob（不同 host），
+        # 若继续携带 Authorization 会被 Azure 以 401 拒绝。
+        # 用 curl -L 但只对 api.github.com 发 token；或分步：先取 Location，再无 token 下载。
+        url = a["archive_download_url"]
+        redirect = urllib.request.Request(url)
+        redirect.add_header("Authorization", "Bearer " + gh.token)
+        redirect.add_header("User-Agent", "bxz-dispatch")
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None  # 不自动跟随，手动拿 Location
+
+        blob_opener = urllib.request.build_opener(NoRedirect)
+        try:
+            blob_opener.open(redirect, timeout=60)
+        except urllib.error.HTTPError as e:
+            if e.code not in (301, 302, 303, 307, 308):
+                raise
+            blob_url = e.headers.get("Location")
+        else:
+            blob_url = None
+        if not blob_url:
+            raise RuntimeError("未取得 artifact 的重定向地址")
+
+        # 到 blob host 时不带 Authorization
+        dl_req = urllib.request.Request(blob_url)
+        dl_req.add_header("User-Agent", "bxz-dispatch")
+        with gh.opener.open(dl_req, timeout=180) as resp:
             blob = resp.read()
         with zipfile.ZipFile(io.BytesIO(blob)) as zf:
             zf.extractall(outdir)
