@@ -130,11 +130,43 @@
     UIAlertAction *install = [UIAlertAction actionWithTitle:@"安装此 IPA"
                                                       style:UIAlertActionStyleDefault
                                                     handler:^(UIAlertAction *a) { [self installItem:item]; }];
+    UIAlertAction *remove = [UIAlertAction actionWithTitle:@"删除 IPA 文件"
+                                                     style:UIAlertActionStyleDestructive
+                                                   handler:^(UIAlertAction *a) { [self confirmDeleteItem:item]; }];
     UIAlertAction *cancel = [UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil];
     [sheet addAction:install];
+    [sheet addAction:remove];
     [sheet addAction:cancel];
     sheet.popoverPresentationController.sourceView = [tableView cellForRowAtIndexPath:indexPath];
     [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)confirmDeleteItem:(BXZIpaItem *)item {
+    NSString *msg = [NSString stringWithFormat:@"将删除安装包文件：\n%@\n\n应用本身不会被卸载。", item.fileName ?: item.path];
+    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"删除 IPA 安装包？"
+                                                                     message:msg
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertAction *del = [UIAlertAction actionWithTitle:@"删除"
+                                                  style:UIAlertActionStyleDestructive
+                                                handler:^(UIAlertAction *a) { [self deleteItem:item]; }];
+    UIAlertAction *cancel = [UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil];
+    [confirm addAction:cancel];
+    [confirm addAction:del];
+    [self presentViewController:confirm animated:YES completion:nil];
+}
+
+- (void)deleteItem:(BXZIpaItem *)item {
+    NSError *error = nil;
+    BOOL ok = [[NSFileManager defaultManager] removeItemAtPath:item.path error:&error];
+    NSString *title = ok ? @"已删除" : @"删除失败";
+    NSString *msg = ok ? item.fileName : (error.localizedDescription ?: item.path);
+    UIAlertController *done = [UIAlertController alertControllerWithTitle:title
+                                                                  message:msg
+                                                           preferredStyle:UIAlertControllerStyleAlert];
+    [done addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:done animated:YES completion:^{
+        [self scanNow];  // 删除后立即重新扫描，列表刷新
+    }];
 }
 
 - (void)installItem:(BXZIpaItem *)item {

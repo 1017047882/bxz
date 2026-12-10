@@ -148,6 +148,29 @@ class BxzFeatureTests(unittest.TestCase):
         self.assertIn("deleteDataOnUninstall", st)
         self.assertIn("@NO", st)
 
+    def test_uninstall_progress_and_system_filter(self):
+        u = read("App/ObjC/BXZUninstaller.m")
+        uh = read("App/ObjC/BXZUninstaller.h")
+        v = read("App/ObjC/BXZInstalledViewController.m")
+        # 卸载带进度回调，respring 交给 UI 层延后
+        self.assertIn("progress:(void (^)(NSString *line))progress", uh)
+        self.assertIn("respring:(BOOL)respring", uh)
+        self.assertIn("say(@\"正在移除应用包", u)
+        self.assertIn("say(@\"正在刷新图标缓存", u)
+        self.assertIn("doRespring &&", u)
+        self.assertIn("正在卸载", v)              # UI 进度 Alert
+        self.assertIn("respring:NO", v)           # UI 层不立即 respring
+        # 系统应用被过滤，不再显示 🔒
+        self.assertIn("if (app.systemApp) continue;", v)
+        self.assertNotIn("🔒", v)
+
+    def test_ipa_delete_action(self):
+        v = read("App/ObjC/BXZIpaListViewController.m")
+        self.assertIn("删除 IPA 文件", v)
+        self.assertIn("confirmDeleteItem:", v)
+        self.assertIn("removeItemAtPath", v)
+        self.assertIn("[self scanNow]", v)
+
     def test_root_privilege_guard(self):
         m = read("App/ObjC/main.m")
         self.assertIn("setuid(0)", m)

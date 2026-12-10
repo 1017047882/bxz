@@ -51,6 +51,16 @@
 }
 
 + (BXZUninstallResult *)uninstallApp:(BXZUninstalledApp *)app error:(NSError **)error {
+    return [self uninstallApp:app progress:nil respring:YES error:error];
+}
+
++ (BXZUninstallResult *)uninstallApp:(BXZUninstalledApp *)app
+                            progress:(void (^)(NSString *line))progress
+                             respring:(BOOL)doRespring
+                               error:(NSError **)error {
+    void (^say)(NSString *) = ^(NSString *line) {
+        if (progress) progress(line);
+    };
     BXZUninstallResult *result = [[BXZUninstallResult alloc] init];
 
     if (app.systemApp) {
@@ -68,6 +78,7 @@
         return result;
     }
 
+    say(@"正在移除应用包…");
     // 备份式移除：改名到暂存区（可回滚），失败再尝试直接删
     NSString *trash = [BXZPaths freshScratchSubdirectory:@"trash"];
     NSString *appName = [app.appPath lastPathComponent];
@@ -87,6 +98,7 @@
     }
 
     // 数据容器：默认不删；显式开启时只删 bundle id 精确匹配的容器
+    say(@"正在处理数据容器…");
     NSString *dataNote = @"数据容器已保留";
     if ([BXZSettings sharedSettings].deleteDataOnUninstall) {
         NSString *container = [self dataContainerForBundleId:app.bundleId];
@@ -100,6 +112,7 @@
     }
 
     // uicache -a：重建 SpringBoard 图标缓存，让卸载后的图标立即消失
+    say(@"正在刷新图标缓存…");
     NSString *uicache = [BXZSettings sharedSettings].uicachePath ?: @"/usr/bin/uicache";
     if ([BXZProcess executableExists:uicache]) {
         [BXZProcess run:[NSString stringWithFormat:@"%@ -a", uicache] logTo:[BXZPaths logPath]];
@@ -107,10 +120,12 @@
 
     [BXZManifest removeRecordForAppPath:app.appPath];
 
-    if ([BXZSettings sharedSettings].respringAfterInstall) {
+    if (doRespring && [BXZSettings sharedSettings].respringAfterInstall) {
+        say(@"正在重启桌面…");
         [BXZProcess run:@"killall SpringBoard" logTo:[BXZPaths logPath]];
     }
 
+    say(@"卸载完成");
     result.success = YES;
     result.message = [NSString stringWithFormat:@"已卸载 %@（%@）", app.displayName, dataNote];
     return result;

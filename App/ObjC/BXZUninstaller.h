@@ -27,4 +27,13 @@
  */
 + (BXZUninstallResult *)uninstallApp:(BXZUninstalledApp *)app error:(NSError **)error;
 
+/**
+ * 带进度回调的卸载。progress 在后台执行期间回调各阶段文字；
+ * respring=NO 时不重启桌面（由 UI 层在展示结果后再决定，避免 App 被秒杀看不到反馈）。
+ */
++ (BXZUninstallResult *)uninstallApp:(BXZUninstalledApp *)app
+                            progress:(void (^)(NSString *line))progress
+                             respring:(BOOL)respring
+                               error:(NSError **)error;
+
 @end

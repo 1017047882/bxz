@@ -2,6 +2,8 @@
 #import "BXZInstalledViewController.h"
 #import "BXZUninstaller.h"
 #import "BXZSettings.h"
+#import "BXZProcess.h"
+#import "BXZPaths.h"
 
 @interface BXZInstalledViewController ()
 @property (nonatomic, strong) NSArray<BXZUninstalledApp *> *apps;
@@ -24,7 +26,13 @@
 }
 
 - (void)refreshList {
-    self.apps = [BXZUninstaller listInstalledApps];
+    // 过滤系统应用（com.apple.* / /System），列表只展示用户可卸载的应用
+    NSMutableArray *userApps = [NSMutableArray array];
+    for (BXZUninstalledApp *app in [BXZUninstaller listInstalledApps]) {
+        if (app.systemApp) continue;
+        [userApps addObject:app];
+    }
+    self.apps = userApps;
     [self.tableView reloadData];
 }
 
@@ -37,13 +45,11 @@
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"appCell" forIndexPath:indexPath];
     BXZUninstalledApp *app = self.apps[indexPath.row];
-    NSMutableString *title = [NSMutableString stringWithString:app.displayName ?: @"?"];
-    if (app.systemApp) [title appendString:@"  🔒"];
-    if (app.installedByBxz) [title appendString:@"  ✓bxz"];
-    cell.textLabel.text = title;
+    NSString *mark = app.installedByBxz ? @"  ✓bxz" : @"";
     cell.textLabel.numberOfLines = 2;
     cell.textLabel.font = [UIFont systemFontOfSize:14];
-    cell.textLabel.text = [NSString stringWithFormat:@"%@\n%@  ·  v%@", title, app.bundleId ?: @"", app.version ?: @""];
+    cell.textLabel.text = [NSString stringWithFormat:@"%@%@\n%@  ·  v%@",
+                           app.displayName ?: @"?", mark, app.bundleId ?: @"", app.version ?: @""];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }
@@ -82,16 +88,41 @@
 }
 
 - (void)performUninstall:(BXZUninstalledApp *)app {
-    NSError *error = nil;
-    BXZUninstallResult *result = [BXZUninstaller uninstallApp:app error:&error];
-    NSString *title = result.succeeded ? @"卸载完成" : @"卸载失败";
-    NSString *msg = result.succeeded ? result.message : (error.localizedDescription ?: result.message);
-    UIAlertController *done = [UIAlertController alertControllerWithTitle:title
-                                                                  message:msg
-                                                           preferredStyle:UIAlertControllerStyleAlert];
-    [done addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:done animated:YES completion:nil];
-    [self refreshList];
+    // 进度 Alert：卸载在后台执行，逐阶段更新文字；不在此处 respring，
+    // 避免 App 被 killall SpringBoard 秒杀而看不到结果反馈。
+    UIAlertController *progress = [UIAlertController alertControllerWithTitle:@"正在卸载"
+                                                                      message:@"准备中…"
+                                                               preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:progress animated:YES completion:nil];
+
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSError *error = nil;
+        BXZUninstallResult *result = [BXZUninstaller uninstallApp:app
+                                                        progress:^(NSString *line) {
+            dispatch_async(dispatch_get_main_queue(), ^{ progress.message = line; });
+        }
+                                                         respring:NO
+                                                           error:&error];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [progress dismissViewControllerAnimated:YES completion:^{
+                NSString *title = result.succeeded ? @"卸载完成" : @"卸载失败";
+                NSString *msg = result.succeeded ? result.message : (error.localizedDescription ?: result.message);
+                UIAlertController *done = [UIAlertController alertControllerWithTitle:title
+                                                                              message:msg
+                                                                       preferredStyle:UIAlertControllerStyleAlert];
+                [done addAction:[UIAlertAction actionWithTitle:@"好"
+                                                         style:UIAlertActionStyleDefault
+                                                       handler:^(UIAlertAction *a) {
+                    [self refreshList];
+                    // 结果确认后再 respring，让用户能看到进度与结果
+                    if (result.succeeded && [BXZSettings sharedSettings].respringAfterInstall) {
+                        [BXZProcess run:@"killall SpringBoard" logTo:[BXZPaths logPath]];
+                    }
+                }]];
+                [self presentViewController:done animated:YES completion:nil];
+            }];
+        });
+    });
 }
 
 @end
