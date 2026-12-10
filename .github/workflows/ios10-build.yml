@@ -1,0 +1,45 @@
+name: bxz iOS 10 IPA build
+
+# bxz IPA 管理器（iOS 10.3 / iPad mini 2）交付物构建：
+#   - 宿主核心逻辑冒烟（Foundation，无 UIKit）
+#   - 命令行 clang -miphoneos-version-min=10.3 编译 + 手工组装未签名 IPA
+# 构建配置参照 tvbox-silicon 的 ios10-p0-probe-ipa.yml。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build bxz IPA manager (iOS 10.3)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Host core smoke
+        shell: bash
+        run: bash Scripts/test-core.sh
+
+      - name: Build and package IPA
+        shell: bash
+        run: bash Scripts/package-ios10.sh
+
+      - name: Publish build report
+        if: always()
+        shell: bash
+        run: cat build/ios10/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo '(report missing, check build logs)'
+
+      - name: Upload IPA and report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: bxz-ios10-ipa-${{ github.run_number }}
+          path: |
+            build/ios10/*.ipa
+            build/ios10/report.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
