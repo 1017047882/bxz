@@ -5,7 +5,9 @@
 # 构建路线参照 tvbox-silicon：新 SDK 命令行 clang -miphoneos-version-min=10.3
 # 直接编译，手工组装 .app 与 IPA，绕开 Xcode 对低 deployment target 的 clamp。
 # 主体语言 Objective-C（Swift 运行时在 iOS 10.3 上传递依赖不确定，不采用）。
-# 链接 Apple SDK 自带的 libarchive.tbd（IPA 解压用，设备自带损坏的 unzip 不可用）。
+# 不链接 libarchive：iOS 10.3 的 libarchive.2.dylib 导出符号与 Xcode 16 SDK 的
+# libarchive.tbd 不一致（真机 DYLD: Symbol not found: _archive_read_support_filter_all）。
+# 改为自包含 ZIP 解析（BXZArchive.m）+ 系统 libz raw-inflate，ABI 稳定。
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,7 +44,7 @@ plutil -lint App/ObjC/Info.plist > /dev/null
 echo "==> 编译 ObjC 主程序（${MIN_OS}）"
 P1_SOURCES=$(ls App/ObjC/*.m)
 xcrun -sdk iphoneos clang -fobjc-arc -miphoneos-version-min="${MIN_OS}" \
-  -framework UIKit -framework Foundation -larchive \
+  -framework UIKit -framework Foundation -lz \
   ${P1_SOURCES} -o "$BUILD/${APP_NAME}"
 
 APP_DIR="$BUILD/${APP_NAME}.app"

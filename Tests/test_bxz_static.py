@@ -84,7 +84,8 @@ class BxzBuildContractTests(unittest.TestCase):
         s = read("Scripts/package-ios10.sh")
         self.assertIn("-miphoneos-version-min=10.3", s)
         self.assertIn("xcrun -sdk iphoneos clang", s)
-        self.assertIn("-larchive", s)
+        self.assertIn("-lz", s)
+        self.assertNotIn("-larchive", s)
         self.assertIn("zip -qry", s)
         self.assertIn("BxzIpaManager-ios10-unsigned.ipa", s)
         self.assertIn("vtool -show", s)
@@ -105,12 +106,16 @@ class BxzBuildContractTests(unittest.TestCase):
 
 
 class BxzFeatureTests(unittest.TestCase):
-    def test_archive_uses_libarchive_zip_and_disk_writer(self):
-        h = read("App/ObjC/BXZArchive.h")
-        for sym in ("archive_read_support_format_zip", "archive_read_open_filename",
-                    "archive_write_disk_new", "archive_write_header", "archive_write_data",
-                    "archive_read_extract"):
-            self.assertIn(sym, h, "libarchive 声明缺少 %s" % sym)
+    def test_archive_uses_self_contained_zip_no_libarchive(self):
+        # 真机 iOS 10.3 闪退根因：libarchive.2.dylib 符号与 SDK 18 tbd 不一致，
+        # 改为自解析 ZIP + zlib raw-inflate，不得再出现 libarchive 符号依赖。
+        m = read("App/ObjC/BXZArchive.m")
+        build = read("Scripts/package-ios10.sh")
+        for token in ("inflateInit2", "inflate", "MAX_WBITS", "BXZ_SIG_EOCD", "BXZ_SIG_CDHDR"):
+            self.assertIn(token, m, "自包含 ZIP 解析缺少 %s" % token)
+        self.assertNotIn("-larchive", build, "打包脚本不得再链接 libarchive")
+        self.assertIn("-lz", build, "打包脚本应链接系统 zlib")
+        self.assertNotIn("archive_read_", m, "不得再引用 libarchive 符号")
 
     def test_scanner_auto_scan_documents(self):
         s = read("App/ObjC/BXZIpaListViewController.m")
