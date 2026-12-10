@@ -107,6 +107,9 @@ def install_to_ipad():
 
         # 删除旧崩溃日志作为基线，便于验证新版本是否还闪退
         run("rm -f /var/mobile/Library/Logs/CrashReporter/BxzIpaManager-*.ips")
+        # 关键：先杀驻留的旧进程，否则 rm -rf 换 bundle 后
+        # SpringBoard 唤醒的是旧进程，点击图标会"无响应"
+        run("killall -9 BxzIpaManager 2>/dev/null; true")
         sftp = cli.open_sftp()
         run("rm -rf " + target)
         run("mkdir -p " + target)
